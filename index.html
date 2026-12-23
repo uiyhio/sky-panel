@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>آسمان‌خراش — Sky Scraper</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    font-family: 'Segoe UI', Tahoma, sans-serif;
+    background: linear-gradient(180deg, #0f2027, #203a43, #2c5364);
+    color: #fff; min-height: 100vh; overflow: hidden;
+    display: flex; flex-direction: column; align-items: center;
+  }
+  h1 { margin-top: 18px; font-size: 22px; text-shadow: 0 2px 12px rgba(0,255,200,.4); }
+  .hud { display:flex; gap: 24px; margin: 10px 0; font-size: 15px; }
+  .hud b { color:#4ef0c2; }
+  #game { position: relative; width: 420px; height: 560px; margin-top: 6px;
+    background: rgba(255,255,255,.05); border: 2px solid rgba(78,240,194,.35);
+    border-radius: 14px; overflow: hidden; touch-action: none; }
+  .tower { position:absolute; width:84px; height:26px; border-radius:6px;
+    box-shadow: 0 0 14px rgba(0,0,0,.35); }
+  #hero { position:absolute; width:34px; height:34px; border-radius:50%;
+    background: radial-gradient(circle at 35% 30%, #ffe97a, #ff9f1c);
+    box-shadow: 0 0 18px #ffb703; z-index:5; transition: transform .12s; }
+  #base { position:absolute; bottom:0; width:100%; height:64px;
+    background: linear-gradient(180deg, rgba(78,240,194,.25), rgba(78,240,194,.05)); }
+  .coin { position:absolute; width:20px; height:20px; border-radius:50%;
+    background: radial-gradient(circle at 35% 30%, #fff3b0, #ffd60a);
+    box-shadow: 0 0 10px #ffd60a; }
+  #overlay { position:absolute; inset:0; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; gap:14px;
+    background: rgba(10,20,30,.82); z-index:10; }
+  button { padding: 10px 26px; font-size:17px; border:none; border-radius:10px;
+    background:#4ef0c2; color:#08262b; font-weight:bold; cursor:pointer;
+    box-shadow: 0 4px 16px rgba(78,240,194,.4); }
+  button:hover { transform: scale(1.05); }
+  .tip { font-size:13px; opacity:.75; margin-top:8px; }
+</style>
+</head>
+<body>
+<h1>🏙️ آسمان‌خراش</h1>
+<div class="hud">
+  <span>امتیاز: <b id="score">0</b></span>
+  <span>سکه: <b id="coins">0</b></span>
+  <span>رکورد: <b id="best">0</b></span>
+</div>
+<div id="game">
+  <div id="base"></div>
+  <div id="hero"></div>
+  <div id="overlay">
+    <div style="font-size:40px">🏙️</div>
+    <div>با کلیدهای <b>←</b> <b>→</b> یا لمس، حرکت کن</div>
+    <div class="tip">سکه‌ها رو بگیر، از لبه سقوط نکن!</div>
+    <button onclick="startGame()">شروع بازی</button>
+  </div>
+</div>
+<div class="tip">ساخته‌شده با Perch Desktop ✨</div>
+<script>
+const game = document.getElementById('game');
+const hero = document.getElementById('hero');
+const overlay = document.getElementById('overlay');
+const W = 420, H = 560, HW = 34, TW = 84, TH = 26;
+let heroX, vy, y, vy0, tiles, coin, coins, score, running, dir, keys = {}, raf;
+let best = +localStorage.getItem('sky_best') || 0;
+document.getElementById('best').textContent = best;
+
+addEventListener('keydown', e => keys[e.key] = true);
+addEventListener('keyup', e => keys[e.key] = false);
+game.addEventListener('pointerdown', e => {
+  const r = game.getBoundingClientRect();
+  dir = e.clientX - r.left < heroX + HW/2 ? -1 : 1;
+});
+
+function startGame() {
+  tiles.forEach(t => t.el.remove());
+  tiles = []; score = 0; coins = 0; y = H - 64 - 40; vy = -7.2; vy0 = -7.2;
+  heroX = W/2 - HW/2; dir = 0;
+  spawnTile(H - 64 - TH);
+  for (let i=1;i<6;i++) spawnTile(H - 64 - TH - i*95);
+  updateHud(); overlay.style.display = 'none'; running = true;
+  cancelAnimationFrame(raf); loop();
+}
+
+function spawnTile(topY) {
+  const el = document.createElement('div');
+  el.className = 'tower';
+  const x = Math.random() * (W - TW);
+  const hue = Math.floor(Math.random()*360);
+  el.style.background = `hsl(${hue},65%,55%)`;
+  el.style.top = topY + 'px'; el.style.left = x + 'px';
+  game.appendChild(el);
+  tiles.push({x, y: topY, el});
+  if (Math.random() < 0.5) {
+    const c = document.createElement('div');
+    c.className = 'coin';
+    c.style.top = (topY - 28) + 'px';
+    c.style.left = (x + TW/2 - 10) + 'px';
+    game.appendChild(c);
+    tiles[tiles.length-1].coin = c;
+  }
+}
+
+function updateHud() {
+  document.getElementById('score').textContent = score;
+  document.getElementById('coins').textContent = coins;
+}
+
+function loop() {
+  if (!running) return;
+  if (keys['ArrowLeft'] || keys['a']) dir = -1;
+  if (keys['ArrowRight'] || keys['d']) dir = 1;
+  heroX += dir * 5;
+  if (heroX < 0) heroX = 0; if (heroX > W - HW) heroX = W - HW;
+  hero.style.left = heroX + 'px';
+
+  vy += 0.25; y += vy;
+  const heroBottom = y + HW;
+
+  for (const t of tiles) {
+    const overlap = heroX + HW > t.x + 6 && heroX < t.x + TW - 6;
+    if (overlap && vy > 0 && heroBottom >= t.y && heroBottom <= t.y + TH + vy) {
+      y = t.y - HW; vy = -7.6; score += 1; updateHud();
+    }
+    if (t.coin && !t.coin.taken) {
+      const cx = t.x + TW/2 - 10, cy = t.y - 28;
+      if (Math.abs(cx - heroX - HW/2) < 26 && Math.abs(cy - y - HW/2) < 26) {
+        t.coin.taken = true; t.coin.remove(); coins += 1; updateHud();
+      }
+    }
+  }
+
+  const topTile = Math.min(...tiles.map(t => t.y));
+  if (topTile > 120) {
+    const dy = 120 - topTile;
+    tiles.forEach(t => {
+      t.y += dy; t.el.style.top = t.y + 'px';
+      if (t.coin) { t.coin.style.top = (t.y - 28) + 'px'; }
+    });
+  }
+  tiles = tiles.filter(t => t.y < H + 40);
+  while (tiles.length < 6) spawnTile(Math.min(...tiles.map(t=>t.y)) - 95);
+
+  hero.style.top = y + 'px';
+  if (y > H) { running = false; gameOver(); return; }
+  raf = requestAnimationFrame(loop);
+}
+
+function gameOver() {
+  if (score > best) { best = score; localStorage.setItem('sky_best', best); }
+  document.getElementById('best').textContent = best;
+  overlay.style.display = 'flex';
+  overlay.innerHTML = `
+    <div style="font-size:40px">💥</div>
+    <div>امتیاز: <b>${score}</b> | سکه: <b>${coins}</b></div>
+    <div>رکورد: <b>${best}</b></div>
+    <button onclick="startGame()">دوباره</button>`;
+}
+</script>
+</body>
+</html>
